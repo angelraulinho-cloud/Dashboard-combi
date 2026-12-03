@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard · Ruta 22 Calzada Ignacio Zaragoza · Equipo 8</title>
+<style>
+:root{--fondo:#1e0b3a;--panel:#2d1457;--linea:#4c2a85;--texto:#f3e8ff;--suave:#c4b5fd;--p1:#a855f7}
+*{box-sizing:border-box}body{margin:0;background:#12062a;color:var(--texto);font-family:system-ui,Segoe UI,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:16px}
+header{background:linear-gradient(135deg,#3b1578,var(--fondo));border:1px solid var(--linea);border-radius:12px;padding:16px 20px}
+h1{margin:0;font-size:22px;color:#e9d5ff}header p{margin:4px 0 0;color:var(--suave);font-size:13px}
+.barra{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0}
+select,button{background:var(--panel);color:var(--texto);border:1px solid var(--linea);border-radius:8px;padding:8px 12px;font-size:14px}
+button{cursor:pointer}button:hover{background:var(--linea)}
+.tabs button.on{background:var(--p1);border-color:var(--p1);color:#fff;font-weight:600}
+.panel{display:none}.panel.on{display:block}
+.cards{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 14px}
+.card{flex:1;min-width:180px;background:var(--panel);border:1px solid var(--linea);border-radius:10px;padding:12px}
+.ct{color:var(--suave);font-size:12px}.cv{font-size:22px;font-weight:700;margin:4px 0}.cd{color:#d8b4fe;font-size:12px}
+.grafica{background:var(--fondo);border:1px solid var(--linea);border-radius:10px;padding:10px;margin-bottom:14px}
+.grafica h3,.caja h3{margin:0 0 6px;font-size:15px;color:#e9d5ff}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:800px){.dos{grid-template-columns:1fr}}
+svg{width:100%;height:auto;display:block}svg text{fill:var(--suave);font-size:12px}svg .at{fill:var(--texto)}
+svg .g{stroke:var(--linea);stroke-width:1}svg .lg{fill:var(--texto);font-size:13px}
+.caja{background:var(--panel);border:1px solid var(--linea);border-radius:10px;padding:14px;line-height:1.55;margin-bottom:14px}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{border-bottom:1px solid var(--linea);padding:6px 8px;text-align:left}
+.sl{display:flex;align-items:center;gap:12px;margin:8px 0}.sl label{width:150px}.sl input{flex:1;accent-color:#a855f7}.sl b{width:70px}
+small{color:var(--suave)}ol{margin:6px 0 6px 20px}
+</style></head><body><main>
+<header><h1>Tiempos de espera — Calzada Ignacio Zaragoza (Ruta 22)</h1>
+<p>UNRC · Ciencia de Datos para Negocios · 2026-2 · Grupo 202 · Equipo 8 — Angel Raul Iniestra Perez, Lorena Guadalupe Escobar Cerritos</p></header>
+<div class="barra"><label>Filtrar: <select id="filtro"></select></label><button id="json">Descargar JSON</button></div>
+<div class="barra tabs" id="tabs"></div>
+
+<section class="panel" id="p0"><div id="kpis"></div>
+ <div class="grafica"><h3>Regresión lineal y cuadrática: intervalo entre unidades vs espera máxima</h3><div id="g_reg"></div></div>
+ <div class="grafica"><h3>Histograma de la espera máxima</h3><div id="g_hist"></div></div></section>
+
+<section class="panel" id="p1">
+ <div class="dos"><div class="grafica"><h3>Factores de retraso</h3><div id="g_fac"></div></div>
+ <div class="grafica"><h3>Ajuste ante saturación</h3><div id="g_aju"></div></div></div>
+ <div class="grafica"><h3>Oferta de unidades por hora (punto medio de la respuesta)</h3><div id="g_uph"></div></div>
+ <div class="caja"><h3>Anomalías detectadas (se conservan en el análisis)</h3><div id="anom"></div></div></section>
+
+<section class="panel" id="p2">
+ <div class="sl"><label>Intervalo actual:</label><input type="range" id="sa" min="1" max="10" step="0.5" value="5"><b id="va"></b></div>
+ <div class="sl"><label>Intervalo express:</label><input type="range" id="se" min="1" max="10" step="0.5"><b id="ve"></b></div>
+ <div id="simcards"></div><div class="grafica"><h3>Espera proyectada según el intervalo</h3><div id="g_sim"></div></div>
+ <small>Proyección del modelo cuadrático; los datos observados van de 2 a 10 min de intervalo.</small></section>
+
+<section class="panel" id="p3"><div class="caja" id="propuesta"></div>
+ <div class="grafica"><h3>Esquema de la ruta express (no está a escala)</h3><div id="g_ruta"></div></div></section>
+</main>
+<script>
+const D={"colores": {"fondo": "#1e0b3a", "panel": "#2d1457", "linea": "#4c2a85", "texto": "#f3e8ff", "suave": "#c4b5fd", "p1": "#a855f7", "p2": "#ec4899", "p3": "#facc15", "p4": "#38bdf8", "p5": "#94a3b8"}, "pastel": ["#a855f7", "#ec4899", "#facc15", "#38bdf8", "#94a3b8"], "opciones": [{"v": 0, "t": "Todos los factores (n=44)"}, {"v": 1, "t": "(1) Congestión vehicular extrema (n=23)"}, {"v": 2, "t": "(2) Accidentes o cierres de carril (n=9)"}, {"v": 3, "t": "(3) Falta de unidades en el retorno (n=12)"}], "express": 3.0, "vistas": {"0": {"n": 44, "stats": {"n": 44, "media": 19.25, "mediana": 18.0, "moda": 15, "frec_moda": 9, "desv_est": 7.686064102995033, "varianza": 59.075581395348834, "minimo": 8, "maximo": 40, "rango": 32}, "x": [4.0, 3.0, 4.0, 5.0, 6.0, 2.0, 4.0, 6.0, 3.0, 4.0, 9.0, 3.0, 4.0, 5.0, 5.0, 2.0, 4.0, 6.0, 3.0, 4.0, 8.0, 3.0, 4.0, 4.0, 6.0, 2.0, 5.0, 6.0, 3.0, 4.0, 10.0, 3.0, 4.0, 5.0, 7.0, 2.0, 4.0, 6.0, 3.0, 4.0, 9.0, 3.0, 4.0, 4.0], "y": [12.0, 15.0, 20.0, 12.0, 25.0, 10.0, 18.0, 25.0, 15.0, 12.0, 35.0, 12.0, 18.0, 20.0, 25.0, 8.0, 20.0, 28.0, 15.0, 15.0, 40.0, 12.0, 20.0, 15.0, 30.0, 10.0, 22.0, 25.0, 15.0, 18.0, 35.0, 12.0, 18.0, 20.0, 28.0, 10.0, 20.0, 25.0, 15.0, 15.0, 35.0, 12.0, 20.0, 15.0], "lineal": {"beta": [2.183776556232363, 3.773436339325508], "r2": 0.8574810065448872}, "cuad": {"beta": [-0.4218612977949888, 4.869406252395382, -0.09824306469487301], "r2": 0.8609569369742995, "xc": 24.782442748091, "yc": 59.91602953579746}, "factores": {"Congestión vehicular extrema": 23, "Falta de unidades en el retorno": 12, "Accidentes o cierres de carril": 9}, "ajustes": {"Intervalo proporcional al tráfico": 17, "Se detienen las salidas": 11, "Se despacha sin importar retraso": 8, "Desvío por vialidades cercanas": 5, "No respondió": 3}, "mat": [15.5, 15.5, 15.5, 15.5, 25.5, 15.5, 13.5, 7.5, 15.5, 2.5, 12.5, 15.5, 13.5, 15.5, 13.5, 7.5, 15.5, 25.5, 2.5, 15.5, 17.5, 7.5, 7.5, 15.5, 25.5, 7.5, 13.5, 25.5, 7.5, 20.0, 12.0, 25.5, 2.5, 15.5], "ves": [2.5, 15.5, 15.5, 7.5, 7.5, 7.5, 12.5, 15.5, 7.5, 7.5, 7.5, 7.5, 7.5, 17.5, 15.5, 7.5, 2.5, 15.5, 15.5, 7.5, 7.5, 15.5, 15.5, 2.5, 7.5, 12.0, 7.5, 7.5, 15.5, 7.5, 15.5, 2.5, 7.5, 15.5], "anomalias": [{"ID": 30, "Tipo": "Código distinto al texto", "Detalle": "código 3, el texto indica 1"}]}, "1": {"n": 23, "stats": {"n": 23, "media": 15.869565217391305, "mediana": 15.0, "moda": 12, "frec_moda": 6, "desv_est": 5.3961631809183475, "varianza": 29.118577075098816, "minimo": 8, "maximo": 28, "rango": 20}, "x": [4.0, 3.0, 4.0, 2.0, 4.0, 4.0, 3.0, 4.0, 2.0, 6.0, 4.0, 3.0, 4.0, 2.0, 6.0, 4.0, 3.0, 4.0, 2.0, 6.0, 4.0, 3.0, 4.0], "y": [12.0, 15.0, 20.0, 10.0, 18.0, 12.0, 12.0, 18.0, 8.0, 28.0, 15.0, 12.0, 20.0, 10.0, 25.0, 18.0, 12.0, 18.0, 10.0, 25.0, 15.0, 12.0, 20.0], "lineal": {"beta": [0.5352112676056335, 4.149295774647888], "r2": 0.8296338639957023}, "cuad": {"beta": [3.7253309510272974, 2.374969544384025, 0.22447819377892772], "r2": 0.8350904500790217, "xc": -5.289978292330168, "yc": -2.556437716341083}, "factores": {"Congestión vehicular extrema": 23}, "ajustes": {"Intervalo proporcional al tráfico": 8, "Se despacha sin importar retraso": 7, "Desvío por vialidades cercanas": 5, "No respondió": 3}, "mat": [15.5, 15.5, 15.5, 25.5, 15.5, 15.5, 12.5, 13.5, 13.5, 15.5, 25.5, 2.5, 17.5, 7.5, 15.5, 25.5, 7.5, 25.5, 20.0, 12.0, 25.5, 2.5], "ves": [2.5, 15.5, 15.5, 7.5, 12.5, 7.5, 7.5, 7.5, 15.5, 15.5, 7.5, 7.5, 12.0, 7.5, 7.5, 7.5, 15.5], "anomalias": [{"ID": 30, "Tipo": "Código distinto al texto", "Detalle": "código 3, el texto indica 1"}]}, "2": {"n": 9, "stats": {"n": 9, "media": 21.444444444444443, "mediana": 25.0, "moda": 15, "frec_moda": 4, "desv_est": 6.326750965367435, "varianza": 40.02777777777778, "minimo": 15, "maximo": 30, "rango": 15}, "x": [6.0, 6.0, 3.0, 5.0, 3.0, 6.0, 3.0, 7.0, 3.0], "y": [25.0, 25.0, 15.0, 25.0, 15.0, 30.0, 15.0, 28.0, 15.0], "lineal": {"beta": [4.404040404040402, 3.651515151515152], "r2": 0.9160463062267364}, "cuad": {"beta": [-10.829787234045055, 10.946808510639485, -0.7765957446809765], "r2": 0.9464467642151579, "xc": 7.0479452054790785, "yc": 27.746466044884507}, "factores": {"Accidentes o cierres de carril": 9}, "ajustes": {"Se detienen las salidas": 8, "Intervalo proporcional al tráfico": 1}, "mat": [13.5, 7.5, 7.5, 7.5], "ves": [7.5, 15.5, 7.5, 15.5, 7.5, 15.5, 7.5, 15.5], "anomalias": []}, "3": {"n": 12, "stats": {"n": 12, "media": 24.083333333333332, "mediana": 20.0, "moda": 20, "frec_moda": 4, "desv_est": 9.500797414699017, "varianza": 90.26515151515152, "minimo": 12, "maximo": 40, "rango": 28}, "x": [5.0, 9.0, 5.0, 4.0, 8.0, 4.0, 5.0, 10.0, 5.0, 4.0, 9.0, 4.0], "y": [12.0, 35.0, 20.0, 20.0, 40.0, 15.0, 22.0, 35.0, 20.0, 20.0, 35.0, 15.0], "lineal": {"beta": [1.738505747126412, 3.724137931034486], "r2": 0.810152372408005}, "cuad": {"beta": [-12.083812193413674, 8.351857042747325, -0.34148563419763944], "r2": 0.819784157873703, "xc": 12.228709214036181, "yc": 38.982403393064914}, "factores": {"Falta de unidades en el retorno": 12}, "ajustes": {"Intervalo proporcional al tráfico": 8, "Se detienen las salidas": 3, "Se despacha sin importar retraso": 1}, "mat": [15.5, 2.5, 15.5, 15.5, 15.5, 13.5, 7.5, 15.5], "ves": [7.5, 7.5, 7.5, 17.5, 2.5, 15.5, 2.5, 15.5, 2.5], "anomalias": []}}, "ruta": [["Metro Canal de San Juan", "sale por la lateral", 0, 0], ["Lateral de Calz. Ignacio Zaragoza", "sigue de frente", 2, 0], ["Av. Telecomunicaciones", "gira a la derecha", 4, 0], ["Calle 3", "gira a la izquierda y sigue derecho", 4, -2], ["Calle Manuel Escandón", "gira a la izquierda", 7, -2], ["Lateral de Calz. Ignacio Zaragoza", "regresa a la lateral", 7, 0], ["Metro Guelatao", "fin del recorrido", 9, 0]], "n": 44, "si_ruta": 2, "top_factor": "Congestión vehicular extrema", "top_ajuste": "Intervalo proporcional al tráfico", "resumen": {"proyecto": "Tiempos de espera - Calzada Ignacio Zaragoza (Ruta 22)", "equipo": 8, "resultados": {"estadistica": {"n": 44.0, "media": 19.25, "mediana": 18.0, "moda": 15.0, "frec_moda": 9.0, "desv_est": 7.6861, "varianza": 59.0756, "minimo": 8.0, "maximo": 40.0, "rango": 32.0}, "modelo_lineal": {"beta": [2.1838, 3.7734], "r2": 0.8575}, "modelo_cuadratico": {"beta": [-0.4219, 4.8694, -0.0982], "r2": 0.861, "punto_critico": {"intervalo": 24.78, "espera": 59.92}}, "factores_de_retraso": {"Congestión vehicular extrema": 23, "Falta de unidades en el retorno": 12, "Accidentes o cierres de carril": 9}, "ajustes_ante_saturacion": {"Intervalo proporcional al tráfico": 17, "Se detienen las salidas": 11, "Se despacha sin importar retraso": 8, "Desvío por vialidades cercanas": 5, "No respondió": 3}}, "anomalias": [{"ID": 30, "Tipo": "Código distinto al texto", "Detalle": "código 3, el texto indica 1"}]}};
+const C=D.colores;for(const k in C)document.documentElement.style.setProperty('--'+k,C[k]);
+const $=id=>document.getElementById(id), f2=(v,d=2)=>Number(v).toFixed(d);
+const poly=(b,x)=>b.reduce((s,c,i)=>s+c*Math.pow(x,i),0), dpoly=(b,x)=>b[1]+(b.length>2?2*b[2]*x:0);
+const tarjetas=l=>'<div class="cards">'+l.map(([t,v,d])=>`<div class="card"><div class="ct">${t}</div><div class="cv">${v}</div><div class="cd">${d}</div></div>`).join('')+'</div>';
+let filtro=0;
+
+/* ---------- utilidades de dibujo SVG ---------- */
+const W=640,H=340,M={l:52,r:18,t:16,b:44};
+function marco(xr,yr,xt,yt,nx,ny){
+  const sx=v=>M.l+(v-xr[0])/(xr[1]-xr[0])*(W-M.l-M.r), sy=v=>H-M.b-(v-yr[0])/(yr[1]-yr[0])*(H-M.t-M.b);
+  let s='';
+  for(let i=0;i<=ny;i++){const v=yr[0]+(yr[1]-yr[0])*i/ny;s+=`<line x1="${M.l}" x2="${W-M.r}" y1="${sy(v)}" y2="${sy(v)}" class="g"/><text x="${M.l-8}" y="${sy(v)+4}" text-anchor="end">${+v.toFixed(1)}</text>`;}
+  if(nx)for(let i=0;i<=nx;i++){const v=xr[0]+(xr[1]-xr[0])*i/nx;s+=`<text x="${sx(v)}" y="${H-M.b+18}" text-anchor="middle">${+v.toFixed(1)}</text>`;}
+  s+=`<text class="at" x="${(M.l+W-M.r)/2}" y="${H-6}" text-anchor="middle">${xt}</text><text class="at" transform="translate(14 ${H/2}) rotate(-90)" text-anchor="middle">${yt}</text>`;
+  return {s,sx,sy};
+}
+const svg=(c,h=H)=>`<svg viewBox="0 0 ${W} ${h}" role="img">${c}</svg>`;
+const clip='<clipPath id="cp"><rect x="'+M.l+'" y="'+M.t+'" width="'+(W-M.l-M.r)+'" height="'+(H-M.t-M.b)+'"/></clipPath>';
+const leyenda=it=>it.map(([t,c,i])=>`<rect x="${M.l+10+i*190}" y="${M.t+4}" width="12" height="12" fill="${c}"/><text class="lg" x="${M.l+28+i*190}" y="${M.t+15}">${t}</text>`).join('');
+
+function regresion(v){
+  const xs=[];for(let x=0;x<=12.001;x+=.25)xs.push(x);
+  const top=Math.max(...v.y,...xs.map(x=>poly(v.cuad.beta,x)),...xs.map(x=>poly(v.lineal.beta,x)));
+  const m=marco([0,12],[0,Math.ceil((top+4)/10)*10],'Intervalo entre unidades (min)','Espera máxima (min)',6,5);
+  const linea=(b,col,dash)=>`<polyline fill="none" stroke="${col}" stroke-width="${dash?2:3}" ${dash?'stroke-dasharray="6 4"':''} points="${xs.map(x=>m.sx(x)+','+m.sy(poly(b,x))).join(' ')}"/>`;
+  const pts=v.y.map((y,i)=>`<circle cx="${m.sx(v.x[i])}" cy="${m.sy(y)}" r="5" fill="${C.p3}" fill-opacity=".6"><title>Intervalo ${v.x[i]} min → espera ${y} min</title></circle>`).join('');
+  return svg(clip+m.s+'<g clip-path="url(#cp)">'+linea(v.lineal.beta,C.p4,true)+linea(v.cuad.beta,C.p1,false)+pts+'</g>'+
+    leyenda([['Encuestas',C.p3,0],['Recta (lineal)',C.p4,1],['Parábola (cuadrática)',C.p1,2]]));
+}
+function histograma(series,ini,fin,paso,xt,yt){
+  const nb=Math.round((fin-ini)/paso);
+  const cuentas=series.map(s=>{const c=Array(nb).fill(0);s.vals.forEach(v=>{const i=Math.min(nb-1,Math.floor((v-ini)/paso));if(i>=0)c[i]++;});return c;});
+  const ymax=Math.max(1,...cuentas.flat()), salto=ymax<=8?1:2, tope=Math.ceil((ymax+(series.length>1?3:1))/salto)*salto;   // tope con espacio para la leyenda
+  const m=marco([0,nb],[0,tope],xt,yt,0,tope/salto), bw=(W-M.l-M.r)/nb, ns=series.length, w=(bw-6)/ns;
+  let s=m.s;
+  for(let i=0;i<nb;i++)s+=`<text x="${M.l+bw*(i+.5)}" y="${H-M.b+18}" text-anchor="middle">${ini+i*paso}–${ini+(i+1)*paso}</text>`;
+  series.forEach((sr,k)=>cuentas[k].forEach((n,i)=>{ if(!n)return;      // barras una junto a otra por serie
+    const x=M.l+bw*i+3+w*k;
+    s+=`<rect x="${x}" y="${m.sy(n)}" width="${w}" height="${m.sy(0)-m.sy(n)}" fill="${sr.color}"><title>${sr.nombre}: ${n} respuestas entre ${ini+i*paso} y ${ini+(i+1)*paso}</title></rect><text class="lg" x="${x+w/2}" y="${m.sy(n)-5}" text-anchor="middle">${n}</text>`;}));
+  if(ns>1)s+=leyenda(series.map((sr,i)=>[sr.nombre,sr.color,i]));
+  return svg(s);
+}
+function pastel(datos){
+  const ent=Object.entries(datos),tot=ent.reduce((s,e)=>s+e[1],0);
+  if(!tot)return '<p>Sin datos en esta selección.</p>';
+  const cx=125,cy=130,R=105,r=55;let a=-Math.PI/2,s='',lg='';
+  ent.forEach(([k,n],i)=>{
+    const col=D.pastel[i%5],ang=n/tot*2*Math.PI,tip=`<title>${k}: ${n} (${f2(n/tot*100,1)}%)</title>`;
+    if(ent.length===1)s+=`<circle cx="${cx}" cy="${cy}" r="${(R+r)/2}" fill="none" stroke="${col}" stroke-width="${R-r}">${tip}</circle>`;
+    else{const a2=a+ang,big=ang>Math.PI?1:0,p=(q,t)=>(cx+q*Math.cos(t))+' '+(cy+q*Math.sin(t));
+      s+=`<path d="M${p(R,a)}A${R} ${R} 0 ${big} 1 ${p(R,a2)}L${p(r,a2)}A${r} ${r} 0 ${big} 0 ${p(r,a)}Z" fill="${col}" stroke="${C.fondo}" stroke-width="2">${tip}</path>`;a=a2;}
+    lg+=`<rect x="262" y="${42+i*34}" width="12" height="12" fill="${col}"/><text class="lg" x="282" y="${53+i*34}">${k} — ${n} (${f2(n/tot*100,1)}%)</text>`;
+  });
+  return svg(s+lg+`<text class="lg" x="${cx}" y="${cy+5}" text-anchor="middle">n = ${tot}</text>`,260);
+}
+
+/* ---------- pestañas ---------- */
+function pintar(){
+  const v=D.vistas[filtro];
+  if(v.error){['kpis','g_reg','g_hist','g_fac','g_aju','g_uph','anom'].forEach(i=>$(i).innerHTML='');$('kpis').innerHTML='<div class="caja">No se puede modelar este filtro: '+v.error+'</div>';return;}
+  const e=v.stats,b=v.cuad.beta,bl=v.lineal.beta;
+  $('kpis').innerHTML=tarjetas([
+    ['Espera máxima promedio',f2(e.media)+' min',`Mediana ${f2(e.mediana,1)} · Moda ${e.moda} (${e.frec_moda} veces)`],
+    ['Dispersión','DE '+f2(e.desv_est)+' min',`Varianza ${f2(e.varianza)} · Rango ${e.rango} (${e.minimo}–${e.maximo})`],
+    ['Regresión lineal','R² '+f2(v.lineal.r2,4),`ŷ = ${f2(bl[0],3)} + ${f2(bl[1],3)}x`],
+    ['Regresión cuadrática','R² '+f2(v.cuad.r2,4),`ŷ = ${f2(b[0],3)} + ${f2(b[1],3)}x ${b[2]<0?'−':'+'} ${f2(Math.abs(b[2]),3)}x²`],
+    ['Punto crítico (dy/dx = 0)',f2(v.cuad.yc,1)+' min',`en x = ${f2(v.cuad.xc)} min · n = ${v.n}`]]);
+  $('g_reg').innerHTML=regresion(v);
+  $('g_hist').innerHTML=histograma([{vals:v.y,color:C.p1,nombre:'Respuestas'}],5,45,5,'Espera máxima (min)','Frecuencia');
+  $('g_fac').innerHTML=pastel(v.factores);$('g_aju').innerHTML=pastel(v.ajustes);
+  $('g_uph').innerHTML=histograma([{vals:v.mat,color:C.p1,nombre:'Matutino'},{vals:v.ves,color:C.p3,nombre:'Vespertino'}],0,35,5,'Unidades por hora','Respuestas');
+  $('anom').innerHTML=v.anomalias.length?'<table><tr><th>ID</th><th>Tipo</th><th>Detalle</th></tr>'+v.anomalias.map(a=>`<tr><td>${a.ID}</td><td>${a.Tipo}</td><td>${a.Detalle}</td></tr>`).join('')+'</table>':'Sin anomalías en esta selección.';
+}
+function simular(){
+  const b=D.vistas[0].cuad.beta,xa=+$('sa').value,xe=+$('se').value,ya=poly(b,xa),ye=poly(b,xe);
+  $('va').textContent=xa+' min';$('ve').textContent=xe+' min';
+  $('simcards').innerHTML=tarjetas([['Espera actual',f2(ya)+' min',`x = ${xa} · dy/dx = ${f2(dpoly(b,xa))}`],
+    ['Espera con ruta express',f2(ye)+' min',`x = ${xe} · dy/dx = ${f2(dpoly(b,xe))}`],['Ahorro por viaje',f2(ya-ye)+' min',`${f2((ya-ye)/ya*100,0)}% menos espera`]]);
+  const xs=[];for(let x=1;x<=10.001;x+=.25)xs.push(x);
+  const m=marco([1,10],[0,Math.ceil((Math.max(...xs.map(x=>poly(b,x)))+4)/10)*10],'Intervalo entre unidades (min)','Espera (min)',9,5);
+  const punto=(x,y,c,t)=>`<circle cx="${m.sx(x)}" cy="${m.sy(y)}" r="8" fill="${c}"><title>${t}: ${f2(y)} min</title></circle>`;
+  $('g_sim').innerHTML=svg(m.s+`<polyline fill="none" stroke="${C.p1}" stroke-width="3" points="${xs.map(x=>m.sx(x)+','+m.sy(poly(b,x))).join(' ')}"/>`+
+    punto(xa,ya,C.p2,'Actual')+punto(xe,ye,C.p3,'Express')+leyenda([['Modelo',C.p1,0],['Actual',C.p2,1],['Express',C.p3,2]]));
+}
+function ruta(){
+  const t=D.vistas[0],r=D.resumen.resultados;
+  $('propuesta').innerHTML=`<h3>Propuesta: ruta express en horas de máxima demanda</h3>
+   <p>El factor de retraso más citado es «${D.top_factor}» y la respuesta más común ante la saturación es «${D.top_ajuste}». Como la espera crece con el intervalo (R² = ${f2(t.cuad.r2,2)}), mantener salidas frecuentes la reduce.</p>
+   <ol>${D.ruta.map(p=>`<li><b>${p[0]}</b> — ${p[1]}</li>`).join('')}</ol>
+   <p><b>Valor:</b> menos tiempo de traslado (social), sin costo extra de tarifa (económico), menos emisiones (ODS 8, 11 y 13).</p>
+   <p><b>Limitaciones:</b> ${D.n} encuestas no aleatorias; solo ${D.si_ruta} personas respondieron «sí» a una ruta alterna, falta validarla con usuarios. El ahorro es una proyección del modelo, no una medición. La base no contiene nombres.</p>`;
+  const xs=D.ruta.map(p=>p[2]),ys=D.ruta.map(p=>p[3]),sx=x=>50+x/9*540,sy=y=>70-y*45;
+  const pts=D.ruta.map((p,i)=>sx(p[2])+','+sy(p[3])).join(' ');
+  $('g_ruta').innerHTML=svg(`<polyline fill="none" stroke="${C.p1}" stroke-width="5" stroke-linejoin="round" points="${pts}"/>`+
+    D.ruta.map((p,i)=>`<circle cx="${sx(p[2])}" cy="${sy(p[3])}" r="14" fill="${C.p3}"><title>${p[0]} — ${p[1]}</title></circle><text class="lg" style="fill:#1e0b3a;font-weight:700" x="${sx(p[2])}" y="${sy(p[3])+5}" text-anchor="middle">${i+1}</text>`).join(''),210);
+}
+
+/* ---------- arranque ---------- */
+D.opciones.forEach(o=>$('filtro').add(new Option(o.t,o.v)));
+$('filtro').onchange=e=>{filtro=+e.target.value;pintar();};
+['Resumen y regresión','Encuestas','Simulador','Ruta Express'].forEach((t,i)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>mostrar(i);$('tabs').appendChild(b);});
+function mostrar(i){document.querySelectorAll('.panel').forEach((p,k)=>p.classList.toggle('on',k===i));document.querySelectorAll('#tabs button').forEach((b,k)=>b.classList.toggle('on',k===i));}
+$('se').value=D.express;$('sa').oninput=$('se').oninput=simular;
+$('json').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(D.resumen,null,2)],{type:'application/json'}));a.download='resultados_dashboard.json';a.click();};
+pintar();simular();ruta();mostrar(0);
+</script></body></html>
